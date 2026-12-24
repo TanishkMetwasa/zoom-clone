@@ -73,7 +73,7 @@ export default function VideoMeetComponent() {
     let getDislayMedia = () => {
         if (screen) {
             if (navigator.mediaDevices.getDisplayMedia) {
-                navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+                navigator.mediaDevices.getDisplayMedia({ video: true })
                     .then(getDislayMediaSuccess)
                     .then((stream) => { })
                     .catch((e) => console.log(e))
@@ -210,12 +210,18 @@ export default function VideoMeetComponent() {
 
     let getDislayMediaSuccess = (stream) => {
         console.log("HERE")
+        const existingAudioTracks = window.localStream ? window.localStream.getAudioTracks() : [];
         try {
-            window.localStream.getTracks().forEach(track => track.stop())
+            window.localStream.getVideoTracks().forEach(track => track.stop())
         } catch (e) { console.log(e) }
 
-        window.localStream = stream
-        localVideoref.current.srcObject = stream
+        const combinedStream = new MediaStream([
+            ...stream.getVideoTracks(),
+            ...existingAudioTracks
+        ]);
+
+        window.localStream = combinedStream
+        localVideoref.current.srcObject = combinedStream
 
         for (let id in connections) {
             if (id === socketIdRef.current) continue
@@ -231,17 +237,12 @@ export default function VideoMeetComponent() {
             })
         }
 
-        stream.getTracks().forEach(track => track.onended = () => {
+        stream.getVideoTracks().forEach(track => track.onended = () => {
             setScreen(false)
 
             try {
-                let tracks = localVideoref.current.srcObject.getTracks()
-                tracks.forEach(track => track.stop())
+                localVideoref.current.srcObject.getVideoTracks().forEach(track => track.stop())
             } catch (e) { console.log(e) }
-
-            let blackSilence = (...args) => new MediaStream([black(...args), silence()])
-            window.localStream = blackSilence()
-            localVideoref.current.srcObject = window.localStream
 
             getUserMedia()
 
@@ -392,8 +393,13 @@ export default function VideoMeetComponent() {
     }
 
     useEffect(() => {
-        if (screen !== undefined) {
+        if (screen === true) {
             getDislayMedia();
+        } else if (screen === false) {
+            try {
+                localVideoref.current.srcObject.getVideoTracks().forEach(track => track.stop());
+            } catch (e) { }
+            getUserMedia();
         }
     }, [screen])
     let handleScreen = () => {
@@ -460,7 +466,7 @@ export default function VideoMeetComponent() {
 
 
                     <div>
-                        <video className={styles.lobbyVideo} ref={localVideoref} autoPlay muted></video>
+                        <video className={styles.lobbyVideo} ref={localVideoref} autoPlay muted playsInline></video>
                     </div>
 
                 </div> :
@@ -523,7 +529,7 @@ export default function VideoMeetComponent() {
                     </div>
 
 
-                    <video className={styles.meetUserVideo} ref={localVideoref} autoPlay muted></video>
+                    <video className={styles.meetUserVideo} ref={localVideoref} autoPlay muted playsInline></video>
 
                     <div className={styles.conferenceView}>
                         {videos.map((video) => (
@@ -532,11 +538,13 @@ export default function VideoMeetComponent() {
 
                                     data-socket={video.socketId}
                                     ref={ref => {
-                                        if (ref && video.stream) {
+                                        if (ref && video.stream && ref.srcObject !== video.stream) {
                                             ref.srcObject = video.stream;
+                                            ref.play().catch(() => { });
                                         }
                                     }}
                                     autoPlay
+                                    playsInline
                                 >
                                 </video>
                             </div>
