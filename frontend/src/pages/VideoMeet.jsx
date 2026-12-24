@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import io from "socket.io-client";
-import { Badge, IconButton, TextField } from '@mui/material';
+import { Badge, IconButton, Snackbar, TextField } from '@mui/material';
 import { Button } from '@mui/material';
 import VideocamIcon from '@mui/icons-material/Videocam';
 import VideocamOffIcon from '@mui/icons-material/VideocamOff'
@@ -43,6 +43,8 @@ export default function VideoMeetComponent() {
     let [showModal, setModal] = useState(true);
 
     let [screenAvailable, setScreenAvailable] = useState();
+
+    let [screenNoticeOpen, setScreenNoticeOpen] = useState(false);
 
     let [messages, setMessages] = useState([])
 
@@ -405,6 +407,10 @@ export default function VideoMeetComponent() {
         }
     }, [screen])
     let handleScreen = () => {
+        if (!screenAvailable) {
+            setScreenNoticeOpen(true);
+            return;
+        }
         setScreen(!screen);
     }
 
@@ -471,6 +477,13 @@ export default function VideoMeetComponent() {
                         <video className={styles.lobbyVideo} ref={localVideoref} autoPlay muted playsInline></video>
                     </div>
 
+                    <Snackbar
+                        open={screenNoticeOpen}
+                        autoHideDuration={4000}
+                        onClose={() => setScreenNoticeOpen(false)}
+                        message="Screen sharing is only available on desktop browsers"
+                    />
+
                 </div> :
 
 
@@ -518,10 +531,9 @@ export default function VideoMeetComponent() {
                             {audio === true ? <MicIcon /> : <MicOffIcon />}
                         </IconButton>
 
-                        {screenAvailable === true ?
-                            <IconButton onClick={handleScreen} style={{ color: "white" }}>
-                                {screen === true ? <ScreenShareIcon /> : <StopScreenShareIcon />}
-                            </IconButton> : <></>}
+                        <IconButton onClick={handleScreen} style={{ color: "white", opacity: screenAvailable ? 1 : 0.45 }}>
+                            {screen === true ? <ScreenShareIcon /> : <StopScreenShareIcon />}
+                        </IconButton>
 
                         <Badge badgeContent={newMessages} max={999} color='orange'>
                             <IconButton onClick={() => setModal(!showModal)} style={{ color: "white" }}>
@@ -554,6 +566,13 @@ export default function VideoMeetComponent() {
                         ))}
 
                     </div>
+
+                    <Snackbar
+                        open={screenNoticeOpen}
+                        autoHideDuration={4000}
+                        onClose={() => setScreenNoticeOpen(false)}
+                        message="Screen sharing is only available on desktop browsers"
+                    />
 
                 </div>
 
