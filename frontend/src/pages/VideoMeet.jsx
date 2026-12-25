@@ -148,14 +148,31 @@ export default function VideoMeetComponent() {
 
             const senders = connections[id].getSenders ? connections[id].getSenders() : [];
             if (senders.length > 0) {
-                stream.getTracks().forEach((track) => {
-                    const matchingSender = senders.find((s) => s.track && s.track.kind === track.kind);
-                    if (matchingSender) {
-                        matchingSender.replaceTrack(track).catch((e) => console.log(e));
+                const videoTracks = stream.getVideoTracks();
+                const audioTracks = stream.getAudioTracks();
+
+                const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
+                const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+
+                if (videoTracks.length > 0) {
+                    if (videoSender) {
+                        videoSender.replaceTrack(videoTracks[0]).catch((e) => console.log(e));
                     } else {
-                        connections[id].addTrack(track, stream);
+                        connections[id].addTrack(videoTracks[0], stream);
                     }
-                });
+                } else if (videoSender && videoSender.track) {
+                    videoSender.track.enabled = false;
+                }
+
+                if (audioTracks.length > 0) {
+                    if (audioSender) {
+                        audioSender.replaceTrack(audioTracks[0]).catch((e) => console.log(e));
+                    } else {
+                        connections[id].addTrack(audioTracks[0], stream);
+                    }
+                } else if (audioSender && audioSender.track) {
+                    audioSender.track.enabled = false;
+                }
             } else {
                 connections[id].addStream(stream);
                 connections[id].createOffer().then((description) => {
@@ -208,15 +225,28 @@ export default function VideoMeetComponent() {
 
     let getUserMedia = () => {
         if ((video && videoAvailable) || (audio && audioAvailable)) {
-            navigator.mediaDevices.getUserMedia({ video: video, audio: audio })
+            const audioConstraint = audio
+                ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+                : false;
+            navigator.mediaDevices.getUserMedia({ video: video, audio: audioConstraint })
                 .then(getUserMediaSuccess)
                 .then((stream) => { })
                 .catch((e) => console.log(e))
         } else {
             try {
                 let tracks = localVideoref.current.srcObject.getTracks()
-                tracks.forEach(track => track.stop())
+                tracks.forEach(track => {
+                    track.enabled = false;
+                    track.stop();
+                })
             } catch (e) { }
+            for (let id in connections) {
+                if (id === socketIdRef.current) continue;
+                const senders = connections[id].getSenders ? connections[id].getSenders() : [];
+                senders.forEach((s) => {
+                    if (s.track) s.track.enabled = false;
+                });
+            }
         }
     }
 
@@ -392,8 +422,22 @@ export default function VideoMeetComponent() {
         // getUserMedia();
     }
     let handleAudio = () => {
-        setAudio(!audio)
-        // getUserMedia();
+        const nextAudio = !audio;
+        if (window.localStream) {
+            window.localStream.getAudioTracks().forEach((track) => {
+                track.enabled = nextAudio;
+            });
+        }
+        for (let id in connections) {
+            if (id === socketIdRef.current) continue;
+            const senders = connections[id].getSenders ? connections[id].getSenders() : [];
+            senders.forEach((s) => {
+                if (s.track && s.track.kind === 'audio') {
+                    s.track.enabled = nextAudio;
+                }
+            });
+        }
+        setAudio(nextAudio);
     }
 
     useEffect(() => {
